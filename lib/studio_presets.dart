@@ -10,12 +10,20 @@ class PromptChip {
 
   Map<String, dynamic> toJson() => {'label': label, 'tag': tag};
 
-  factory PromptChip.fromJson(Map<String, dynamic> json) {
-    return PromptChip(
-      json['label']?.toString() ?? '',
-      json['tag']?.toString() ?? '',
-    );
-  }
+  factory PromptChip.fromJson(Map<String, dynamic> json) => PromptChip(
+        json['label']?.toString() ?? '',
+        json['tag']?.toString() ?? '',
+      );
+}
+
+class ExpandedPromptPair {
+  final String prompt;
+  final String negativePrompt;
+
+  const ExpandedPromptPair({
+    required this.prompt,
+    required this.negativePrompt,
+  });
 }
 
 class PortraitPreset {
@@ -24,8 +32,7 @@ class PortraitPreset {
   final String subtitleEn;
   final String prompt;
   final String negativePrompt;
-  final int width;
-  final int height;
+  final String aspectId;
   final String badge;
 
   const PortraitPreset({
@@ -34,24 +41,26 @@ class PortraitPreset {
     required this.subtitleEn,
     required this.prompt,
     required this.negativePrompt,
-    required this.width,
-    required this.height,
+    required this.aspectId,
     required this.badge,
   });
 }
 
 class StudioPresets {
   static const List<PromptChip> shotSizes = [
-    PromptChip('Extreme Close-Up', 'extreme close-up shot'),
-    PromptChip('Close-Up', 'close-up shot'),
-    PromptChip('Medium Close-Up', 'medium close-up shot'),
-    PromptChip('Medium Shot', 'medium shot, waist up'),
-    PromptChip('Medium Wide Shot', 'medium wide shot, knees up, three-quarter body'),
-    PromptChip('Wide Shot', 'wide shot, full body from head to toe, distant framing'),
-    PromptChip('Extreme Wide', 'extreme wide shot, full figure in wide environment, head to feet visible, distant camera'),
+    PromptChip(
+      'Close-up',
+      'close-up face portrait, shallow depth of field',
+    ),
+    PromptChip(
+      'Medium',
+      'medium shot, upper body framed naturally',
+    ),
+    PromptChip(
+      'Wide Full Body',
+      'wide shot, full figure in wide environment, head to feet visible, natural proportions',
+    ),
   ];
-
-  static List<String> get shotSizeTags => shotSizes.map((e) => e.tag).toList();
 
   static const List<PromptChip> cameraAngles = [
     PromptChip('Eye-Level', 'eye-level shot'),
@@ -59,117 +68,274 @@ class StudioPresets {
     PromptChip('High Angle', 'high angle shot, camera looking down'),
     PromptChip('Three-Quarter', 'three-quarter view'),
     PromptChip('Side Profile', 'side profile view'),
-    PromptChip('Over-Shoulder', 'over-the-shoulder shot'),
-    PromptChip('35mm Street', 'shot on 35mm lens, environmental framing'),
-    PromptChip('24mm Wide', 'shot on 24mm wide-angle lens'),
-    PromptChip('50mm DSLR', 'shot on 50mm DSLR f/2.0, natural depth of field'),
+    PromptChip('35mm DSLR', 'shot on 35mm DSLR, authentic candid photography'),
+    PromptChip('50mm Portrait', 'shot on 50mm f/1.8 lens, natural skin texture, RAW photo'),
   ];
 
   static const Map<String, List<PromptChip>> quickCategories = {
+    'உடை மடிப்பு': [
+      PromptChip(
+        'புடவை முட்டி வரை சொருகி',
+        'full-length cotton saree pulled upward from the ankle hem to knee level and tucked tightly into the waist in thick twisted horizontal bunched folds and gathered cloth rolls at hip and waist, natural diagonal cloth drape tension above knees, bare lower legs below knees, not a cut short skirt',
+      ),
+      PromptChip(
+        'நைட்டி முட்டி வரை சொருகி',
+        'full-length cotton nighty gown pulled upward to knee height and tucked tightly into the waist with thick bunched wrinkled fabric folds overhanging the waist, natural sagging cloth tension above knees, bare calves below knees',
+      ),
+      PromptChip(
+        'பாவாடை முட்டி வரை சொருகி',
+        'long traditional pavadai skirt hitched up to knee level and bunched into thick pleated folds tucked into waist, natural gathered cloth folds above knees, bare lower legs',
+      ),
+      PromptChip(
+        'Casual / Unpleated இடுப்பு சொருகி',
+        'casual unpleated saree wrapped tightly and tucked firmly into waist in thick bunched gathered fabric creases around hips',
+      ),
+      PromptChip(
+        'புடவை நேர்த்தியான மடிப்பு',
+        'traditional full floor-length saree draped modestly down to ankles, crisp vertical center pleats, neatly pinned pallu and smooth unbroken hemline',
+      ),
+      PromptChip(
+        'பட்டுப் புடவை',
+        'rich Kanjeevaram silk saree with gold zari border, realistic heavy silk sheen and folded pleats',
+      ),
+      PromptChip(
+        'லூஸ் நைட்டி',
+        'casual South Indian printed cotton house nighty flowing naturally in soft loose cotton folds',
+      ),
+    ],
     'உடல்வாகு': [
       PromptChip('பூசினாற்போல', 'plump'),
-      PromptChip('சிறிய உடல்வாகு', 'petite'),
-      PromptChip('மெலிந்த உடல்வாகு', 'lean'),
+      PromptChip('குள்ளமான / சிறிய உடல்வாகு', 'petite'),
+      PromptChip('இறுக்கமான மெலிந்த உடல்வாகு', 'lean'),
+      PromptChip('தசைப்பிடிப்பான உடல்வாகு', 'muscular'),
       PromptChip('சராசரி உடல்வாகு', 'average body'),
-      PromptChip('வளைவு நெளிவான', 'curvy'),
-      PromptChip('கொழுகொழுப்பான', 'chubby'),
-      PromptChip('சதைப்பற்றான', 'heavy-set'),
+      PromptChip('வளைவு நெளிவான உடல்வாகு', 'curvy'),
+      PromptChip('கொழுகொழுப்பான உடல்வாகு', 'chubby'),
+      PromptChip('சதைப்பற்றான உடல்வாகு', 'heavy-set'),
+      PromptChip('பெரிய / பருமனான உடல்வாகு', 'plus-size'),
       PromptChip('எடுப்பான உடல்வாகு', 'full-figured'),
+      PromptChip('அகன்ற தோள்பட்டை', 'broad shoulders'),
     ],
-    'இடுப்பு & தோற்றம்': [
+    'வயிறு & தொடை': [
       PromptChip('தட்டையான வயிறு', 'flat belly'),
-      PromptChip('மெலிந்த இடுப்பு', 'slimmer waist'),
+      PromptChip('இடுப்பு மடிப்பு', 'muffin top'),
+      PromptChip('அடிவயிற்றுத் தொப்பை', 'lower belly'),
+      PromptChip('பருமனான தொடை', 'thick thighs'),
+      PromptChip('கனமான தொடை', 'heavy thighs'),
       PromptChip('அகன்ற இடுப்பு', 'wide hips'),
-      PromptChip('தடகள உடலமைப்பு', 'athletic build'),
+      PromptChip('பெரிய பின்பகுதி', 'big butt'),
+      PromptChip('மெலிந்த இடுப்பு', 'slimmer waist'),
+      PromptChip('மெலிந்த தொடை', 'slender thighs'),
     ],
     'நிலை & முழு உடல்': [
       PromptChip('தலை முதல் கால் வரை', 'head to foot'),
       PromptChip('முழு உடல்', 'full body portrait'),
       PromptChip('நிற்கும் நிலை', 'standing pose'),
       PromptChip('உட்கார்ந்த நிலை', 'sitting pose'),
+      PromptChip('கால் விரித்து உட்கார்ந்து', 'sitting legs apart'),
+      PromptChip('மடக்கிய முழங்கால்', 'bent knees'),
+      PromptChip('படுக்கையில் படுத்து', 'lying on bed'),
       PromptChip('தூங்கும் நிலை', 'sleeping pose'),
+      PromptChip('கால் விரித்த நிலை', 'legs spread wide'),
+      PromptChip('திறந்த கால்கள்', 'open legs'),
+      PromptChip('மண்டியிட்ட நிலை', 'kneeling pose'),
       PromptChip('வெறும் பாதம்', 'bare feet'),
+      PromptChip('நடக்கும் நிலை', 'walking pose, natural stride'),
     ],
-    'Lighting & Style': [
+    'மார்பகம்': [
+      PromptChip('பெரிய மார்பகம்', 'large breasts'),
+      PromptChip('மிகப் பெரிய மார்பகம்', 'huge breasts'),
+      PromptChip('நடுத்தர மார்பகம்', 'medium breasts'),
+      PromptChip('சிறிய மார்பகம்', 'small breasts'),
+      PromptChip('உறுதியான மார்பகம்', 'perky breasts'),
+      PromptChip('இயற்கை தொங்கும் மார்பகம்', 'natural sagging breasts'),
+      PromptChip('கனமான மார்பகம்', 'heavy breasts'),
+      PromptChip('உப்பிய காம்பு', 'puffy nipples'),
+      PromptChip('விறைத்த காம்பு', 'erect nipples'),
+      PromptChip('சிறிய காம்பு', 'small nipples'),
+      PromptChip('பெரிய கருவளையம்', 'large areola'),
+      PromptChip('கருமையான கருவளையம்', 'dark areola'),
+      PromptChip('இளஞ்சிவப்பு காம்பு', 'pink nipples'),
+      PromptChip('உள்ளடங்கிய காம்பு', 'inverted nipples'),
+    ],
+    'NSFW': [
+      PromptChip('உடை இல்லாமல்', 'nude'),
+      PromptChip('நிர்வாணம்', 'naked'),
+      PromptChip('தணிக்கை இல்லை', 'uncensored'),
       PromptChip('இயற்கை தோல்', 'photorealistic skin, subtle skin pores'),
       PromptChip('இயற்கை வெளிச்சம்', 'natural lighting'),
-      PromptChip('Golden Hour', 'warm golden hour sunlight, natural rim light'),
-      PromptChip('South Indian Glam', 'photorealistic South Indian woman, silk saree'),
-      PromptChip('DSLR 35mm', 'shot on 35mm DSLR, authentic photography'),
-      PromptChip('Ultra Sharp RAW', 'RAW photo, ultra detailed textures, realistic hair strands'),
+      PromptChip('துல்லிய உடல் அமைப்பு', 'anatomically detailed'),
+    ],
+    'ஆண்': [
+      PromptChip('தசைப்பிடிப்பான ஆண்', 'muscular man'),
+      PromptChip('பெரிய ஆணுறுப்பு', 'big cock'),
+      PromptChip('தடித்த தண்டு', 'thick shaft'),
+      PromptChip('விறைத்த நிலை', 'erect penis'),
+      PromptChip('நரம்பு தெரியும்', 'veiny'),
+      PromptChip('அகன்ற தோள்பட்டை', 'broad shoulders'),
+    ],
+    'முடி': [
+      PromptChip('இயற்கை அந்தரங்க முடி', 'natural pubic hair'),
+      PromptChip('அடர்த்தியான அந்தரங்க முடி', 'thick pubic hair'),
+      PromptChip('சீரமைக்கப்பட்ட முடி', 'trimmed pubic hair'),
+      PromptChip('முடி நிறைந்த பிறப்புறுப்பு', 'hairy pussy'),
+      PromptChip('இயற்கை உடல் முடி', 'natural body hair'),
+      PromptChip('அக்குள் முடி', 'armpit hair'),
+      PromptChip('மார்பு முடி', 'chest hair'),
+    ],
+    'Lighting & Style': [
+      PromptChip('இயற்கை தோல்', 'photorealistic skin, subtle natural pores, zero airbrush'),
+      PromptChip('இயற்கை வெளிச்சம்', 'soft natural daylight, candid home environment'),
+      PromptChip('Golden Hour', 'warm golden hour sunlight, soft natural rim light'),
+      PromptChip('Ultra Sharp DSLR', 'shot on 50mm DSLR, RAW photograph, ultra sharp fabric weave'),
     ],
   };
 
   static const List<PromptChip> defaultNegativeChips = [
+    PromptChip('Anti-Cut Skirt', 'cropped mini saree, tailored short hem, cut-off skirt seam, stiff straight hem'),
     PromptChip('No Blur', 'blurry, out of focus'),
     PromptChip('Fix Hands', 'deformed hands, extra fingers'),
-    PromptChip('Natural Skin', 'plastic skin, airbrushed'),
+    PromptChip('Natural Skin', 'plastic skin, airbrushed, waxy'),
     PromptChip('Clean Proportions', 'bad anatomy, distorted body'),
-    PromptChip('No Watermark', 'watermark, text'),
-    PromptChip('No Cropped Feet', 'cut off feet, cropped legs'),
+    PromptChip('No Watermark', 'watermark, text, logo'),
   ];
 
   static const List<PortraitPreset> indianPortraitPresets = [
     PortraitPreset(
-      id: 'indian_bedroom_calm',
-      titleTa: 'இயற்கை படுக்கையறை',
-      subtitleEn: 'Calm Natural Morning Light',
+      id: 'indian_saree_tucked',
+      titleTa: 'புடவை முட்டி சொருகி',
+      subtitleEn: 'Natural Bunched Waist-Tuck',
       prompt:
-          'medium close-up shot, eye-level shot, realistic 26 year old South Indian woman resting peacefully on soft cotton bedding, warm morning window light, photorealistic skin, subtle skin pores, loose dark wavy hair, natural candid expression, shot on 50mm DSLR f/2.0, RAW photo',
-      negativePrompt: 'plastic skin, blurry, deformed hands, bad anatomy, watermark',
-      width: 512,
-      height: 768,
-      badge: 'Realism',
+          'full body portrait, realistic 28 year old South Indian woman at home courtyard wearing cotton saree pulled upward to knee height and tucked tightly into her waist in thick bunched horizontal twisted cloth folds, natural diagonal cloth drape above knees, bare calves and bare feet, warm daylight, photorealistic skin, shot on 35mm DSLR, RAW photo',
+      negativePrompt:
+          'cropped mini saree, tailored short hem, cut-off skirt seam, stiff straight hem, plastic skin, blurry',
+      aspectId: '3:4',
+      badge: 'Natural Fold',
     ),
     PortraitPreset(
-      id: 'south_indian_silk_saree',
-      titleTa: 'பட்டுப் புடவை அழகு',
-      subtitleEn: 'South Indian Silk Saree Golden Hour',
+      id: 'indian_silk_saree',
+      titleTa: 'பட்டுப் புடவை',
+      subtitleEn: 'Modest Pleated Silk Saree',
       prompt:
-          'medium wide shot, eye-level shot, photorealistic South Indian woman wearing traditional Kanjeevaram silk saree with subtle gold zari border and jasmine flowers in hair, warm golden hour courtyard sunlight, photorealistic skin, subtle skin pores, natural smile, shot on 35mm DSLR, RAW photo',
+          'full body portrait, eye-level shot, realistic South Indian woman wearing traditional rich silk saree draped modestly down to ankles with crisp vertical center pleats and neatly pinned pallu, warm courtyard light, photorealistic skin with subtle pores, shot on 50mm DSLR, RAW photo',
       negativePrompt: 'plastic skin, blurry, deformed hands, bad anatomy, watermark',
-      width: 512,
-      height: 768,
-      badge: 'Cultural',
+      aspectId: '3:4',
+      badge: 'Pleated',
     ),
     PortraitPreset(
-      id: 'morning_window_coffee',
-      titleTa: 'காலை ஜன்னல் வெளிச்சம்',
-      subtitleEn: 'Window Light 50mm Portrait',
+      id: 'indian_nighty_home',
+      titleTa: 'வீட்டு நைட்டி',
+      subtitleEn: 'Natural Cotton Home Look',
       prompt:
-          'medium shot, waist up, three-quarter view, realistic Indian woman sitting near wooden balcony window with soft morning rim light, casual linen kurta, candid serene look, authentic skin texture, detailed eyes, shot on 50mm DSLR f/2.0, natural depth of field',
-      negativePrompt: 'plastic skin, blurry, deformed hands, bad anatomy, watermark',
-      width: 512,
-      height: 768,
-      badge: '50mm f/2.0',
-    ),
-    PortraitPreset(
-      id: 'candid_street_35mm',
-      titleTa: 'தெரு 35mm போர்ட்ரெய்ட்',
-      subtitleEn: 'Candid Street 35mm Full Framing',
-      prompt:
-          'wide shot, full body from head to toe, distant framing, realistic Indian woman walking gracefully on a sunlit heritage street, casual cotton dress, natural motion, crisp urban background, shot on 35mm lens, environmental framing, authentic photography, RAW photo',
-      negativePrompt: 'close-up, cut off feet, blurry, deformed hands, bad anatomy',
-      width: 512,
-      height: 768,
-      badge: 'Wide Guard',
+          'medium wide portrait, realistic South Indian housewife in printed cotton nighty in a warm sunlit Indian home veranda, candid relaxed posture, authentic skin texture, natural hair, 35mm DSLR photography, RAW photo',
+      negativePrompt: 'plastic skin, airbrushed, deformed hands, blurry, watermark',
+      aspectId: '3:4',
+      badge: 'DSLR Home',
     ),
   ];
 
-  static bool hasWideFraming(String prompt) {
+  /// Translates Tamil/English clothing drape & waist-tuck instructions into
+  /// physical cloth folding details so AI never renders a cut-short knee skirt.
+  static ExpandedPromptPair expandDressStylePhysics(
+    String rawPrompt,
+    String rawNegative, {
+    required bool isEditMode,
+  }) {
+    String prompt = rawPrompt.trim();
+    String negative = rawNegative.trim();
     final lower = prompt.toLowerCase();
-    const wideTokens = [
-      'medium wide shot',
-      'wide shot',
-      'extreme wide shot',
-      'full body',
-      'head to foot',
-      'head to toe',
-      'head to feet',
-      'distant framing',
-      'distant camera',
-    ];
-    return wideTokens.any(lower.contains);
+
+    final hasSaree = lower.contains('saree') ||
+        lower.contains('sari') ||
+        prompt.contains('புடவை') ||
+        prompt.contains('சேலை');
+    final hasNighty = lower.contains('nighty') ||
+        lower.contains('nightgown') ||
+        prompt.contains('நைட்டி');
+    final hasPavadai = lower.contains('pavadai') ||
+        lower.contains('skirt') ||
+        prompt.contains('பாவாடை');
+
+    final hasTuckOrLift = prompt.contains('முட்டி') ||
+        prompt.contains('சொருகி') ||
+        prompt.contains('சொருக') ||
+        prompt.contains('ஏற்றி') ||
+        lower.contains('tucked') ||
+        lower.contains('tuck') ||
+        lower.contains('pulled up') ||
+        lower.contains('hitched up') ||
+        lower.contains('knee') ||
+        lower.contains('unpleated') ||
+        lower.contains('rolled into waist');
+
+    final hasFormalPleat = prompt.contains('நாகரிகமான') ||
+        prompt.contains('முறையாக') ||
+        prompt.contains('நேர்த்தியான மடிப்பு') ||
+        (lower.contains('pleated') && !lower.contains('unpleated'));
+
+    final additions = <String>[];
+    final negAdditions = <String>[];
+
+    if (hasTuckOrLift) {
+      if (hasNighty) {
+        additions.add(
+          'full-length nighty fabric lifted upward to knee level and tucked thickly into the waist in dense gathered horizontal cloth creases and overhanging fabric fold, natural stretched drape above knees, bare calves below knees',
+        );
+      } else if (hasPavadai) {
+        additions.add(
+          'long pavadai skirt hem hitched upward to knee level and gathered thickly tucked into waist with crinkled bunched pleats, natural drape tension across thighs, bare lower legs below knees',
+        );
+      } else {
+        additions.add(
+          'full-length saree cloth pulled upward from the ankle hem to knee level and tightly gathered and tucked into the waistband in thick twisted horizontal bunched fabric rolls around waist and hip, diagonal folded fabric creases above knees, realistic bare calves below knees, heavy authentic saree cloth tension (never a cropped short skirt)',
+        );
+      }
+      negAdditions.addAll([
+        'cropped mini saree',
+        'tailored short hem',
+        'cut-off skirt seam',
+        'stiff straight hem',
+        'short mini skirt',
+      ]);
+    } else if (hasFormalPleat && hasSaree) {
+      additions.add(
+        'traditional full floor-length saree draped modestly to ankles, neat crisp vertical center pleats, smoothly pinned pallu and unbroken bottom border hem',
+      );
+    }
+
+    if (additions.isNotEmpty) {
+      final alreadyHasPhysics =
+          lower.contains('twisted horizontal bunched') ||
+              lower.contains('thick bunched wrinkled fabric folds') ||
+              lower.contains('crisp vertical center pleats');
+      if (!alreadyHasPhysics) {
+        prompt = '$prompt, ${additions.join(', ')}';
+      }
+    }
+
+    if (negAdditions.isNotEmpty) {
+      final existingLower = negative.toLowerCase();
+      final missing = negAdditions
+          .where((t) => !existingLower.contains(t.toLowerCase()))
+          .toList();
+      if (missing.isNotEmpty) {
+        negative = negative.isEmpty
+            ? missing.join(', ')
+            : '$negative, ${missing.join(', ')}';
+      }
+    }
+
+    if (isEditMode &&
+        !lower.contains('keep the exact face') &&
+        !lower.contains('preserving the exact face')) {
+      prompt =
+          'Edit ONLY the requested outfit/pose details while keeping the exact same person face, skin tone, lighting, and background unchanged: $prompt';
+    }
+
+    return ExpandedPromptPair(
+      prompt: prompt,
+      negativePrompt: negative,
+    );
   }
 
   static List<String> splitTags(String text) {
@@ -193,7 +359,6 @@ class StudioPresets {
     final parts = splitTags(existing);
     final activeSet = parts.map((e) => e.toLowerCase()).toSet();
     final allPresent = targetParts.every((t) => activeSet.contains(t.toLowerCase()));
-
     if (allPresent) {
       final removeSet = targetParts.map((e) => e.toLowerCase()).toSet();
       parts.removeWhere((p) => removeSet.contains(p.toLowerCase()));
@@ -229,78 +394,31 @@ class StudioPresets {
     }
     return parts.join(', ');
   }
-
-  static String limitSdxlNegativeTags(String neg, {int maxTags = 6}) {
-    final parts = splitTags(neg);
-    if (parts.length <= maxTags) return parts.join(', ');
-    return parts.take(maxTags).join(', ');
-  }
-
-  static String toggleLoraTag(String existing, String loraName,
-      {double weight = 0.65}) {
-    final cleanName = loraName.trim();
-    final pattern = RegExp(
-      '<lora:${RegExp.escape(cleanName)}:[^>]+>',
-      caseSensitive: false,
-    );
-    if (pattern.hasMatch(existing)) {
-      final stripped = existing
-          .replaceAll(pattern, '')
-          .replaceAll(RegExp(r'\s*,\s*,+'), ',')
-          .trim();
-      return stripped.replaceAll(RegExp(r'^,\s*|\s*,$'), '');
-    } else {
-      final tag = '<lora:$cleanName:${weight.toStringAsFixed(2)}>';
-      if (existing.trim().isEmpty) return tag;
-      return '${existing.trim()}, $tag';
-    }
-  }
-
-  static bool hasLoraTag(String prompt, String loraName) {
-    final pattern = RegExp(
-      '<lora:${RegExp.escape(loraName.trim())}:[^>]+>',
-      caseSensitive: false,
-    );
-    return pattern.hasMatch(prompt);
-  }
-
-  static int estimateClipTokens(String text) {
-    final clean = text.trim();
-    if (clean.isEmpty) return 0;
-    final regex = RegExp(r"[A-Za-z0-9']+|[.,!?;:\-()/\[\]<>:]|[^\sA-Za-z0-9']+");
-    int total = 0;
-    for (final m in regex.allMatches(clean)) {
-      final w = m.group(0) ?? '';
-      if (w.length == 1) {
-        total += 1;
-      } else {
-        total += w.length <= 7 ? 1 : ((w.length + 4) ~/ 5);
-      }
-    }
-    return total;
-  }
 }
 
 class StudioPrefsData {
   List<PromptChip> customPromptChips;
   List<PromptChip> customNegativeChips;
-  String lastBackend;
-  int cpuThreads;
-  String? lastModelPath;
-  String? lastTaesdPath;
-  String? lastVaePath;
-  String? lastLoraDirPath;
+  String cloudModelId;
+  String aspectId;
+  int steps;
+  int seed;
+  String hfToken;
+  String lastPrompt;
+  String lastNegative;
   List<String> galleryImagePaths;
 
   StudioPrefsData({
     this.customPromptChips = const [],
     this.customNegativeChips = const [],
-    this.lastBackend = 'CPU',
-    this.cpuThreads = 4,
-    this.lastModelPath,
-    this.lastTaesdPath,
-    this.lastVaePath,
-    this.lastLoraDirPath,
+    this.cloudModelId = 'z_image_turbo',
+    this.aspectId = '3:4',
+    this.steps = 8,
+    this.seed = -1,
+    this.hfToken = '',
+    this.lastPrompt = '',
+    this.lastNegative =
+        'cropped mini saree, tailored short hem, plastic skin, blurry, deformed hands, bad anatomy',
     this.galleryImagePaths = const [],
   });
 
@@ -308,12 +426,13 @@ class StudioPrefsData {
         'customPromptChips': customPromptChips.map((e) => e.toJson()).toList(),
         'customNegativeChips':
             customNegativeChips.map((e) => e.toJson()).toList(),
-        'lastBackend': lastBackend,
-        'cpuThreads': cpuThreads,
-        'lastModelPath': lastModelPath,
-        'lastTaesdPath': lastTaesdPath,
-        'lastVaePath': lastVaePath,
-        'lastLoraDirPath': lastLoraDirPath,
+        'cloudModelId': cloudModelId,
+        'aspectId': aspectId,
+        'steps': steps,
+        'seed': seed,
+        'hfToken': hfToken,
+        'lastPrompt': lastPrompt,
+        'lastNegative': lastNegative,
         'galleryImagePaths': galleryImagePaths,
       };
 
@@ -327,12 +446,14 @@ class StudioPrefsData {
               .map((e) =>
                   PromptChip.fromJson(Map<String, dynamic>.from(e as Map)))
               .toList(),
-      lastBackend: json['lastBackend']?.toString() ?? 'CPU',
-      cpuThreads: ((json['cpuThreads'] as num?)?.toInt() ?? 4).clamp(2, 8),
-      lastModelPath: json['lastModelPath']?.toString(),
-      lastTaesdPath: json['lastTaesdPath']?.toString(),
-      lastVaePath: json['lastVaePath']?.toString(),
-      lastLoraDirPath: json['lastLoraDirPath']?.toString(),
+      cloudModelId: json['cloudModelId']?.toString() ?? 'z_image_turbo',
+      aspectId: json['aspectId']?.toString() ?? '3:4',
+      steps: ((json['steps'] as num?)?.toInt() ?? 8).clamp(4, 35),
+      seed: (json['seed'] as num?)?.toInt() ?? -1,
+      hfToken: json['hfToken']?.toString() ?? '',
+      lastPrompt: json['lastPrompt']?.toString() ?? '',
+      lastNegative: json['lastNegative']?.toString() ??
+          'cropped mini saree, tailored short hem, plastic skin, blurry, deformed hands, bad anatomy',
       galleryImagePaths: (json['galleryImagePaths'] as List<dynamic>? ?? [])
           .map((e) => e.toString())
           .toList(),
@@ -343,7 +464,7 @@ class StudioPrefsData {
 class StudioPrefsStore {
   static Future<File> _prefsFile() async {
     final dir = await getApplicationDocumentsDirectory();
-    return File('${dir.path}/studio_prefs.json');
+    return File('${dir.path}/studio_prefs_cloud.json');
   }
 
   static Future<StudioPrefsData> load() async {
@@ -369,7 +490,7 @@ class StudioPrefsStore {
     } catch (_) {}
   }
 
-  static Future<String> saveGeneratedPreviewFile(List<int> pngBytes) async {
+  static Future<String> saveGeneratedImageFile(List<int> bytes) async {
     final dir = await getApplicationDocumentsDirectory();
     final outDir = Directory('${dir.path}/LocalDiffusion/Gallery');
     if (!await outDir.exists()) {
@@ -377,46 +498,7 @@ class StudioPrefsStore {
     }
     final ts = DateTime.now().millisecondsSinceEpoch;
     final file = File('${outDir.path}/studio_$ts.png');
-    await file.writeAsBytes(pngBytes, flush: true);
+    await file.writeAsBytes(bytes, flush: true);
     return file.path;
-  }
-}
-
-
-class StudioCrashTrace {
-  static File? _cachedFile;
-
-  static Future<File> _traceFile() async {
-    if (_cachedFile != null) return _cachedFile!;
-    final dir = await getApplicationDocumentsDirectory();
-    _cachedFile = File('${dir.path}/last_crash_trace.txt');
-    return _cachedFile!;
-  }
-
-  static Future<String?> readPreviousCrash() async {
-    try {
-      final f = await _traceFile();
-      if (!await f.exists()) return null;
-      final txt = (await f.readAsString()).trim();
-      if (txt.isEmpty || txt.startsWith('CLEAN')) return null;
-      return txt;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  static Future<void> writePhase(String phase) async {
-    try {
-      final f = await _traceFile();
-      final ts = DateTime.now().toIso8601String();
-      await f.writeAsString('$ts | $phase', flush: true);
-    } catch (_) {}
-  }
-
-  static Future<void> markClean() async {
-    try {
-      final f = await _traceFile();
-      await f.writeAsString('CLEAN', flush: true);
-    } catch (_) {}
   }
 }
