@@ -285,6 +285,7 @@ class StudioPrefsData {
   List<PromptChip> customPromptChips;
   List<PromptChip> customNegativeChips;
   String lastBackend;
+  int cpuThreads;
   String? lastModelPath;
   String? lastTaesdPath;
   String? lastVaePath;
@@ -295,6 +296,7 @@ class StudioPrefsData {
     this.customPromptChips = const [],
     this.customNegativeChips = const [],
     this.lastBackend = 'CPU',
+    this.cpuThreads = 4,
     this.lastModelPath,
     this.lastTaesdPath,
     this.lastVaePath,
@@ -307,6 +309,7 @@ class StudioPrefsData {
         'customNegativeChips':
             customNegativeChips.map((e) => e.toJson()).toList(),
         'lastBackend': lastBackend,
+        'cpuThreads': cpuThreads,
         'lastModelPath': lastModelPath,
         'lastTaesdPath': lastTaesdPath,
         'lastVaePath': lastVaePath,
@@ -325,6 +328,7 @@ class StudioPrefsData {
                   PromptChip.fromJson(Map<String, dynamic>.from(e as Map)))
               .toList(),
       lastBackend: json['lastBackend']?.toString() ?? 'CPU',
+      cpuThreads: ((json['cpuThreads'] as num?)?.toInt() ?? 4).clamp(2, 8),
       lastModelPath: json['lastModelPath']?.toString(),
       lastTaesdPath: json['lastTaesdPath']?.toString(),
       lastVaePath: json['lastVaePath']?.toString(),

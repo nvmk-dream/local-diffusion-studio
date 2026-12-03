@@ -119,6 +119,11 @@ class _StableDiffusionAppState extends State<StableDiffusionApp> {
   bool _isModelLoading = false;
   bool _isGenerating = false;
   bool _retriedWithoutTaesd = false;
+  int _cpuThreads = 4; // Performance big-core count (avoid 16-thread ggml spinlock)
+  Timer? _genElapsedTimer;
+  int _genElapsedSec = 0;
+  int _currentStep = 0;
+  int _totalSteps = 0;
 
   String _selectedBackend = 'CPU';
   final List<String> _backends = const ['CPU', 'OpenCL', 'Vulkan'];
@@ -215,6 +220,7 @@ class _StableDiffusionAppState extends State<StableDiffusionApp> {
     setState(() {
       _prefs = loadedPrefs;
       _selectedBackend = backend;
+      _cpuThreads = loadedPrefs.cpuThreads;
       _useFlashAttention = false;
       _syncLorasFromDownloader();
     });
@@ -271,6 +277,7 @@ class _StableDiffusionAppState extends State<StableDiffusionApp> {
 
   @override
   void dispose() {
+    _genElapsedTimer?.cancel();
     _processor?.dispose();
     _promptController.dispose();
     _negativeController.dispose();
@@ -398,6 +405,7 @@ class _StableDiffusionAppState extends State<StableDiffusionApp> {
       clipSkip: _clipSkip.toInt(),
       vaeTiling: _useVAETiling,
       isDiffusionModelType: false,
+      nThreads: _cpuThreads,
       onModelLoaded: () {
         if (!mounted) return;
         setState(() {
@@ -439,6 +447,7 @@ class _StableDiffusionAppState extends State<StableDiffusionApp> {
               return;
             }
 
+            _stopElapsedTimer();
             setState(() {
               _isModelLoading = false;
               _isGenerating = false;
@@ -448,14 +457,23 @@ class _StableDiffusionAppState extends State<StableDiffusionApp> {
           }
         } else {
           developer.log(log.message);
+          _generationLogs.add(log.message.trim());
+          if (_generationLogs.length > 250) {
+            _generationLogs.removeAt(0);
+          }
+          if ((_generationLogs.length == 1 || _isModelLoading) && mounted) {
+            setState(() {});
+          }
         }
       },
       onProgress: (p) {
         if (!mounted) return;
         setState(() {
           _progress = p.progress;
+          _currentStep = p.step;
+          _totalSteps = p.totalSteps;
           _status =
-              'Generating ${(p.progress * 100).toInt()}% • Step ${p.step}/${p.totalSteps} • ${p.time.toStringAsFixed(1)}s';
+              'Generating ${(p.progress * 100).toInt()}% • Step ${p.step}/${p.totalSteps} • ${_formatElapsed(_genElapsedSec)} elapsed';
         });
       },
     );
@@ -482,6 +500,7 @@ class _StableDiffusionAppState extends State<StableDiffusionApp> {
         await StudioPrefsStore.save(_prefs);
       } catch (_) {}
 
+      _stopElapsedTimer();
       if (mounted) {
         setState(() {
           _isGenerating = false;
@@ -514,6 +533,59 @@ class _StableDiffusionAppState extends State<StableDiffusionApp> {
     if (lower == 'dpm++2s_a') return SampleMethod.DPMPP2S_A;
     if (lower == 'dpm++2mv2') return SampleMethod.DPMPP2Mv2;
     return SampleMethod.EULER;
+  }
+
+  String _formatElapsed(int totalSec) {
+    final m = (totalSec ~/ 60).toString().padLeft(2, '0');
+    final sec = (totalSec % 60).toString().padLeft(2, '0');
+    return '$m:$sec';
+  }
+
+  void _startElapsedTimer() {
+    _genElapsedTimer?.cancel();
+    _genElapsedSec = 0;
+    _currentStep = 0;
+    _totalSteps = _steps;
+    _genElapsedTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted || !_isGenerating) return;
+      setState(() {
+        _genElapsedSec++;
+        final elapsed = _formatElapsed(_genElapsedSec);
+        if (_currentStep == 0) {
+          _status = _genElapsedSec >= 120
+              ? 'Generating 0% • Step 0/$_totalSteps • $elapsed (Heavy SDXL pass — tap Stop to switch Lightning/SD1.5)'
+              : 'Generating 0% • Step 0/$_totalSteps • $elapsed elapsed';
+        } else {
+          _status =
+              'Generating ${(_progress * 100).toInt()}% • Step $_currentStep/$_totalSteps • $elapsed elapsed';
+        }
+      });
+    });
+  }
+
+  void _stopElapsedTimer() {
+    _genElapsedTimer?.cancel();
+    _genElapsedTimer = null;
+  }
+
+  Future<void> _cancelGeneration() async {
+    _stopElapsedTimer();
+    setState(() {
+      _isGenerating = false;
+      _progress = 0.0;
+      _currentStep = 0;
+      _status = 'Stopping engine & freeing RAM...';
+    });
+    if (_processor != null) {
+      await _processor!.disposeAsync(forceKill: true);
+      _processor = null;
+    }
+    if (!mounted) return;
+    setState(() {
+      _ramUsage = '';
+      _status = 'Stopped. Tap Generate Photo to reload model or adjust Steps/Model.';
+    });
+    _showNotice('Generation நிறுத்தப்பட்டது (RAM விடுவிக்கப்பட்டது).');
   }
 
   Future<void> _generate() async {
@@ -549,12 +621,13 @@ class _StableDiffusionAppState extends State<StableDiffusionApp> {
             : _negativeController.text.trim());
     final effectiveCfg = _isDistilledModel ? 1.0 : _cfg;
 
+    _startElapsedTimer();
     setState(() {
       _isGenerating = true;
       _progress = 0.0;
       _loadingError = '';
       _generationLogs = [];
-      _status = 'Encoding prompt & preparing UNet (first step takes 15-40s)...';
+      _status = 'Encoding prompt & preparing Step 1/$_steps • 00:00 elapsed';
     });
 
     await _processor!.generateImage(
@@ -832,9 +905,25 @@ class _StableDiffusionAppState extends State<StableDiffusionApp> {
                       ),
                     ),
             ),
+            if (_isGenerating)
+              TextButton(
+                onPressed: _cancelGeneration,
+                style: TextButton.styleFrom(
+                  foregroundColor: StudioColors.roseError,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: const Size(0, 32),
+                ),
+                child: const Text('Stop',
+                    style:
+                        TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+              ),
             if (_generationLogs.isNotEmpty)
               TextButton(
                 onPressed: _showLogsDialog,
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: const Size(0, 32),
+                ),
                 child: const Text('Logs', style: TextStyle(fontSize: 12)),
               ),
           ],
@@ -1083,6 +1172,27 @@ class _StableDiffusionAppState extends State<StableDiffusionApp> {
                           }
                         },
                       ),
+                      if (_selectedBackend == 'CPU')
+                        GlassPill(
+                          label: 'Threads: $_cpuThreads (Big-Cores)',
+                          selected: _cpuThreads <= 6,
+                          accent: StudioColors.cyanAccent,
+                          onTap: () async {
+                            if (_isModelLoading || _isGenerating) return;
+                            final next = switch (_cpuThreads) {
+                              4 => 6,
+                              6 => 8,
+                              8 => 2,
+                              _ => 4,
+                            };
+                            setState(() => _cpuThreads = next);
+                            _prefs.cpuThreads = next;
+                            await StudioPrefsStore.save(_prefs);
+                            if (_activeModelPath != null) {
+                              await _initializeModel(_activeModelPath!);
+                            }
+                          },
+                        ),
                     ],
                   ),
                 ],
@@ -1328,6 +1438,28 @@ class _StableDiffusionAppState extends State<StableDiffusionApp> {
                       ),
                     ],
                   ),
+                  if (_isSdxlModel &&
+                      !_isDistilledModel &&
+                      _steps > 10 &&
+                      _selectedBackend == 'CPU') ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: StudioColors.amberWarn.withOpacity(0.12),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                            color: StudioColors.amberWarn.withOpacity(0.4)),
+                      ),
+                      child: const Text(
+                        'CPU Speed Tip: Standard SDXL at 20 steps runs 40 heavy passes (~15–30 min). For ~2 min photos, use RealVisXL Lightning (6 steps) or SD 1.5.',
+                        style: TextStyle(
+                            fontSize: 11, color: StudioColors.amberWarn),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   _buildStatusBanner(compact: true),
                   const SizedBox(height: 10),

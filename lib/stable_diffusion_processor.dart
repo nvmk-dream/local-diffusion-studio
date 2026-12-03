@@ -135,12 +135,17 @@ class StableDiffusionProcessor {
   final int? controlImageHeight;
   final double controlStrength;
   final bool isDiffusionModelType; // Added flag for model type
+  final int nThreads;
 
   late Isolate _sdIsolate;
   late SendPort _sdSendPort;
   final Completer _uninitialized = Completer();
   final Completer<void> _disposedCompleter = Completer<void>();
   final ReceivePort _receivePort = ReceivePort();
+  final ReceivePort _errorPort = ReceivePort();
+  final ReceivePort _exitPort = ReceivePort();
+  bool _intentionalDispose = false;
+  bool _isolateSpawned = false;
   // final StreamController<ui.Image> _imageController = StreamController<ui.Image>.broadcast(); // Replaced
   final StreamController<Map<String, dynamic>> _generationResultController =
       StreamController<
@@ -184,6 +189,7 @@ class StableDiffusionProcessor {
     this.controlImageHeight,
     this.controlStrength = 0.9,
     required this.isDiffusionModelType, // Added parameter
+    this.nThreads = 4,
   }) {
     _initializeIsolate();
   }
@@ -224,13 +230,34 @@ class StableDiffusionProcessor {
   Future<void> _initializeIsolate() async {
     _loadingController.add(true);
     try {
+      _errorPort.listen((err) {
+        if (_intentionalDispose) return;
+        final msg = 'Native worker error: $err';
+        if (onLog != null) {
+          onLog!(LogMessage(-1, "Error (nativeCrash): $msg"));
+        }
+        _handleLoadingError('nativeCrash', msg);
+      });
+      _exitPort.listen((_) {
+        if (_intentionalDispose) return;
+        const msg =
+            'Engine stopped unexpectedly (Out of Memory or native crash). Try 4 CPU threads, fewer steps, or SDXL Lightning / SD 1.5.';
+        if (onLog != null) {
+          onLog!(LogMessage(-1, "Error (nativeCrash): $msg"));
+        }
+        _handleLoadingError('nativeCrash', msg);
+      });
+
       _sdIsolate = await Isolate.spawn(
         _isolateEntryPoint,
         {
           'port': _receivePort.sendPort,
           'backend': FFIBindings.getCurrentBackend()
         }, // Pass current backend from FFI bindings
+        onError: _errorPort.sendPort,
+        onExit: _exitPort.sendPort,
       );
+      _isolateSpawned = true;
 
       _receivePort.listen((message) async {
         if (message is SendPort) {
@@ -254,6 +281,7 @@ class StableDiffusionProcessor {
             'vaeTiling': vaeTiling,
             'controlNetPath': controlNetPath,
             'isDiffusionModelType': isDiffusionModelType, // Pass the flag
+            'nThreads': nThreads,
           });
         } else if (message is Map) {
           switch (message['type']) {
@@ -441,7 +469,7 @@ class StableDiffusionProcessor {
                 false, // 12 vae_decode_only (Assuming false, make configurable if needed)
                 message['vaeTiling'], // 13
                 false, // 14 free_params_immediately
-                FFIBindings.getCores() * 2, // 15 n_threads
+                (message['nThreads'] as int?) ?? 4, // 15 n_threads
                 mapModelTypeToIndex(
                     SDType.values[message['modelType']]), // 16 wtype
                 0, // 17 rng_type (STD_DEFAULT_RNG)
@@ -847,21 +875,22 @@ class StableDiffusionProcessor {
     }
   }
 
-  Future<void> disposeAsync() async {
-    if (_uninitialized.isCompleted) {
+  Future<void> disposeAsync({bool forceKill = false}) async {
+    _intentionalDispose = true;
+    if (!forceKill && _uninitialized.isCompleted) {
       try {
         _sdSendPort.send({'command': 'dispose'});
         await _disposedCompleter.future.timeout(const Duration(milliseconds: 800));
       } catch (_) {}
     }
-    dispose();
+    dispose(immediateKill: forceKill);
   }
 
-  void dispose() {
+  void dispose({bool immediateKill = false}) {
     print("Disposing StableDiffusionProcessor...");
-    _loadingController.close();
-    // Check if _sdSendPort has been initialized before sending
-    if (_uninitialized.isCompleted) {
+    _intentionalDispose = true;
+    if (!_loadingController.isClosed) _loadingController.close();
+    if (!immediateKill && _uninitialized.isCompleted) {
       try {
         _sdSendPort.send({'command': 'dispose'});
       } catch (e) {
@@ -869,17 +898,26 @@ class StableDiffusionProcessor {
             "Error sending dispose command (isolate might already be gone): $e");
       }
     }
-
-    // Give the isolate a moment to process the dispose command before killing
-    Future.delayed(Duration(milliseconds: 200), () {
-      print("Killing isolate...");
-      _sdIsolate.kill(priority: Isolate.immediate);
-    });
-
+    if (_isolateSpawned) {
+      if (immediateKill) {
+        try {
+          _sdIsolate.kill(priority: Isolate.immediate);
+        } catch (_) {}
+      } else {
+        Future.delayed(const Duration(milliseconds: 200), () {
+          try {
+            _sdIsolate.kill(priority: Isolate.immediate);
+          } catch (_) {}
+        });
+      }
+    }
     _receivePort.close();
-    // _imageController.close(); // Replaced
-    _generationResultController.close(); // Close the new result controller
-    _logListController.close(); // Close the new controller
+    _errorPort.close();
+    _exitPort.close();
+    if (!_generationResultController.isClosed) {
+      _generationResultController.close();
+    }
+    if (!_logListController.isClosed) _logListController.close();
     print("StableDiffusionProcessor disposed.");
   }
 
