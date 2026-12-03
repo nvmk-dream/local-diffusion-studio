@@ -62,6 +62,8 @@ class StudioPresets {
     ),
   ];
 
+  static List<String> get shotSizeTags => shotSizes.map((e) => e.tag).toList();
+
   static const List<PromptChip> cameraAngles = [
     PromptChip('Eye-Level', 'eye-level shot'),
     PromptChip('Low Angle', 'low angle shot, camera looking up'),
