@@ -194,6 +194,7 @@ class HfDownloadManager extends ChangeNotifier {
           if (seenPaths.contains(p)) continue;
           final lower = p.toLowerCase();
           if (lower.endsWith('.part')) continue;
+          if (lower.endsWith('taesdxl_decoder.safetensors') || lower.endsWith('taesd_decoder.safetensors')) continue;
           final validExt = lower.endsWith('.safetensors') ||
               lower.endsWith('.gguf') ||
               lower.endsWith('.ckpt') ||
@@ -307,6 +308,9 @@ class HfDownloadManager extends ChangeNotifier {
       return null;
     }
 
+    if (!_isBundleRunning && _bundleStatus.isNotEmpty) {
+      _bundleStatus = '';
+    }
     _cancelledIds.remove(id);
     final dirPath = await dirForKind(kind);
     final targetFile = File('$dirPath/$fileName');

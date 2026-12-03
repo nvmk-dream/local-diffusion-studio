@@ -421,14 +421,14 @@ class _StudioPromptCardState extends State<StudioPromptCard> {
                     fontWeight: FontWeight.bold,
                     color: widget.isDistilledModel
                         ? StudioColors.amberWarn
-                        : StudioColors.roseError,
+                        : const Color(0xFFE2B4C6),
                   ),
                 ),
               ),
               if (!widget.isDistilledModel)
                 TextButton.icon(
                   style: TextButton.styleFrom(
-                    foregroundColor: StudioColors.roseError,
+                    foregroundColor: const Color(0xFFE2B4C6),
                     padding:
                         const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     minimumSize: Size.zero,

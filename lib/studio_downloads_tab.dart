@@ -14,6 +14,7 @@ class StudioDownloadsTab extends StatefulWidget {
   final Future<void> Function(String filePath, ModelAssetKind kind) onLoadAuxFile;
   final Future<void> Function(Map<ModelAssetKind, String> paths, HfModelEntry checkpointEntry)
       onBundleReady;
+  final void Function(String message) onNotify;
 
   const StudioDownloadsTab({
     super.key,
@@ -26,6 +27,7 @@ class StudioDownloadsTab extends StatefulWidget {
     required this.onLoadModelFile,
     required this.onLoadAuxFile,
     required this.onBundleReady,
+    required this.onNotify,
   });
 
   @override
@@ -67,9 +69,7 @@ class _StudioDownloadsTabState extends State<StudioDownloadsTab> {
   Future<void> _startCustomDownload() async {
     final raw = _customUrlController.text.trim();
     if (raw.isEmpty || !raw.startsWith('http')) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Valid https:// HuggingFace URL உள்ளிடவும்')),
-      );
+      widget.onNotify('Valid https:// HuggingFace URL உள்ளிடவும்');
       return;
     }
     final uri = Uri.tryParse(raw);
@@ -89,9 +89,7 @@ class _StudioDownloadsTabState extends State<StudioDownloadsTab> {
       kind: _customKind,
     );
     if (path != null && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Downloaded: $fileName')),
-      );
+      widget.onNotify('Downloaded: $fileName');
     }
   }
 

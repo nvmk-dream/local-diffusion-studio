@@ -19,37 +19,44 @@ late final Pointer<NativeFunction<LogCallbackNative>> _logCallbackPtr;
 late final Pointer<NativeFunction<ProgressCallbackNative>> _progressCallbackPtr;
 
 // Static FFI log callback
+bool _initSpecificErrorSent = false;
+
 void _staticLogCallback(int level, Pointer<Utf8> text, Pointer<Void> data) {
   final message = text.toDartString();
   final logEntry = '[Log L$level] $message';
   _collectedLogs.add(logEntry); // Add to collected logs first
 
-  // Check for specific error messages during loading
-  if (message.contains("get sd version from file failed") ||
-      message.contains("new_sd_ctx_t failed") ||
-      message.contains("load tensors from model loader failed")) {
-    _globalSendPort?.send({
-      'type': 'error',
-      'errorType': 'modelError',
-      'message': 'Unsupported model format or corrupted file.',
-    });
-    // Optionally return here if you don't want to send the raw log for these errors
-    // return;
-  } else if (message.contains("load tae tensors from model loader failed")) {
+  final lower = message.toLowerCase();
+  if (lower.contains("load tae tensors from model loader failed") ||
+      lower.contains("init taesd model loader from file failed")) {
+    _initSpecificErrorSent = true;
     _globalSendPort?.send({
       'type': 'error',
       'errorType': 'taesdError',
-      'message': 'Unsupported TAESD model format or corrupted file.',
+      'message': 'TAESD format incompatible ($message). Disable TAESD or download Full TAE.',
     });
-    // return;
-  } else if (message
-      .contains("load control net tensors from model loader failed")) {
+  } else if (lower.contains("load control net tensors from model loader failed")) {
+    _initSpecificErrorSent = true;
     _globalSendPort?.send({
       'type': 'error',
       'errorType': 'controlNetError',
-      'message': 'Unsupported ControlNet model format or corrupted file.',
+      'message': message.trim(),
     });
-    // return;
+  } else if (lower.contains("get sd version from file failed") ||
+      lower.contains("new_sd_ctx_t failed") ||
+      lower.contains("load tensors from model loader failed") ||
+      lower.contains("init model loader from file failed") ||
+      lower.contains("failed to open gguf") ||
+      lower.contains("alloc params backend buffer failed") ||
+      lower.contains("failed to allocate") ||
+      lower.contains("flash attention in this diffusion model is currently unsupported") ||
+      (lower.contains("loading vae from") && lower.contains("failed"))) {
+    _initSpecificErrorSent = true;
+    _globalSendPort?.send({
+      'type': 'error',
+      'errorType': 'modelError',
+      'message': message.trim(),
+    });
   }
 
   // Handle seed extraction for logs (if needed)
@@ -132,6 +139,7 @@ class StableDiffusionProcessor {
   late Isolate _sdIsolate;
   late SendPort _sdSendPort;
   final Completer _uninitialized = Completer();
+  final Completer<void> _disposedCompleter = Completer<void>();
   final ReceivePort _receivePort = ReceivePort();
   // final StreamController<ui.Image> _imageController = StreamController<ui.Image>.broadcast(); // Replaced
   final StreamController<Map<String, dynamic>> _generationResultController =
@@ -287,6 +295,9 @@ class StableDiffusionProcessor {
                 'generationTime': generationTime,
               });
               break;
+            case 'disposed':
+              if (!_disposedCompleter.isCompleted) _disposedCompleter.complete();
+              break;
             case 'logs': // Handle the collected logs
               _logListController.add(List<String>.from(message['logs']));
               break;
@@ -298,10 +309,10 @@ class StableDiffusionProcessor {
                 // Use onLog or a dedicated onError callback if preferred
                 onLog!(LogMessage(
                     -1, // Indicate error level
-                    "Error (${message['errorType']}): ${message['message']}"));
+                    "Error (${message['errorType'] ?? 'engineError'}): ${message['message']}"));
               }
               // Send the error details to the main UI state handler
-              _handleLoadingError(message['errorType'], message['message']);
+              _handleLoadingError(message['errorType']?.toString() ?? 'engineError', message['message']?.toString() ?? 'Unknown error');
               break;
           }
         }
@@ -352,6 +363,8 @@ class StableDiffusionProcessor {
       if (message is Map) {
         switch (message['command']) {
           case 'initialize':
+            _collectedLogs.clear();
+            _initSpecificErrorSent = false;
             print("Initializing SD model in isolate...");
             FFIBindings.setLogCallback(_logCallbackPtr, nullptr);
             FFIBindings.setProgressCallback(_progressCallbackPtr, nullptr);
@@ -439,26 +452,26 @@ class StableDiffusionProcessor {
                 message['useFlashAttention'], // 22 diffusion_flash_attn
               );
 
+              mainSendPort.send({
+                'type': 'logs',
+                'logs': List<String>.from(_collectedLogs),
+              });
               if (ctx != null && ctx!.address != 0) {
                 print("Model initialized successfully in isolate");
                 mainSendPort.send({'type': 'modelLoaded'});
               } else {
-                // Check if an error was already sent by the log callback
-                // If not, send a generic model loading error.
-                // This handles cases where newSdCtx returns null without a specific log.
                 print(
                     "Failed to initialize model in isolate (ctx is null or address is 0)");
-                // Avoid sending duplicate errors if one was already sent via log callback
-                // A more robust way might involve tracking if an error was sent.
-                // For simplicity, we'll rely on the log callback for specific errors.
-                // If no specific error log was caught, send a generic one.
-                // Check _collectedLogs for recent errors before sending generic one?
-                mainSendPort.send({
-                  'type': 'error',
-                  'errorType': 'modelError',
-                  'message':
-                      'Failed to initialize model context. Check model compatibility, backend, or RAM availability.'
-                });
+                if (!_initSpecificErrorSent) {
+                  final tail = _collectedLogs.isNotEmpty
+                      ? _collectedLogs.last
+                      : 'Failed to initialize model context (insufficient RAM or unsupported model).';
+                  mainSendPort.send({
+                    'type': 'error',
+                    'errorType': 'modelError',
+                    'message': tail,
+                  });
+                }
               }
             } catch (e) {
               print("Error initializing model in isolate: $e");
@@ -832,6 +845,16 @@ class StableDiffusionProcessor {
       print('Failed to save image: $e');
       return 'Failed to save image: $e';
     }
+  }
+
+  Future<void> disposeAsync() async {
+    if (_uninitialized.isCompleted) {
+      try {
+        _sdSendPort.send({'command': 'dispose'});
+        await _disposedCompleter.future.timeout(const Duration(milliseconds: 800));
+      } catch (_) {}
+    }
+    dispose();
   }
 
   void dispose() {
