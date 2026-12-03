@@ -140,6 +140,9 @@ class _StableDiffusionAppState extends State<StableDiffusionApp> {
   bool _useVAETiling = true; // Honor X9c 12GB safe default
   bool _useTAESD = false; // Built-in VAE safe default unless Full TAE present
   bool _useVAE = false;
+  bool _lowRamStageFree = true; // Free CLIP/UNet between stages (prevents SDXL OOM Force Stop)
+  String? _lastCrashTrace;
+  DateTime _lastLogUiTick = DateTime.fromMillisecondsSinceEpoch(0);
 
   bool _isDistilledModel = false;
   bool _isSdxlModel = true;
@@ -197,6 +200,7 @@ class _StableDiffusionAppState extends State<StableDiffusionApp> {
   }
 
   Future<void> _bootstrapStudio() async {
+    final prevCrash = await StudioCrashTrace.readPreviousCrash();
     await _downloader.initAndScan();
     final loadedPrefs = await StudioPrefsStore.load();
 
@@ -222,6 +226,10 @@ class _StableDiffusionAppState extends State<StableDiffusionApp> {
       _selectedBackend = backend;
       _cpuThreads = loadedPrefs.cpuThreads;
       _useFlashAttention = false;
+      _lastCrashTrace = prevCrash;
+      if (prevCrash != null) {
+        _status = 'Previous Force Stop detected at: $prevCrash';
+      }
       _syncLorasFromDownloader();
     });
 
@@ -349,15 +357,13 @@ class _StableDiffusionAppState extends State<StableDiffusionApp> {
       _syncLorasFromDownloader();
       _autoDetectAuxFiles();
 
-      // Auto-wire compatible Indian LoRA if downloaded inside Loras dir
-      final expectedLora = isSdxl
-          ? 'SDXL-nidani-indian-woman'
-          : 'sd15-idnain-indian-woman';
-      if (_loraNames.contains(expectedLora) &&
-          !StudioPresets.hasLoraTag(_promptController.text, expectedLora)) {
+      // Only auto-wire lightweight SD 1.5 LoRA; skip heavy 650MB SDXL LoRA on GGUF to prevent OOM Force Stop
+      final isGguf = filePath.toLowerCase().endsWith('.gguf');
+      if (!isSdxl && !isGguf && _loraNames.contains('sd15-idnain-indian-woman') &&
+          !StudioPresets.hasLoraTag(_promptController.text, 'sd15-idnain-indian-woman')) {
         _promptController.text = StudioPresets.toggleLoraTag(
           _promptController.text,
-          expectedLora,
+          'sd15-idnain-indian-woman',
         );
       }
 
@@ -369,8 +375,11 @@ class _StableDiffusionAppState extends State<StableDiffusionApp> {
   }
 
   Future<void> _initializeModel(String modelPath) async {
+    unawaited(StudioCrashTrace.writePhase(
+        'LOAD_CTX model=${modelPath.split('/').last} backend=$_selectedBackend threads=$_cpuThreads taesd=$_useTAESD vae=$_useVAE lowRam=$_lowRamStageFree'));
     setState(() {
       _activeModelPath = modelPath;
+      _lastCrashTrace = null;
       _isModelLoading = true;
       _loadingError = '';
       _generationLogs = [];
@@ -406,7 +415,12 @@ class _StableDiffusionAppState extends State<StableDiffusionApp> {
       vaeTiling: _useVAETiling,
       isDiffusionModelType: false,
       nThreads: _cpuThreads,
+      freeParamsImmediately: _lowRamStageFree,
+      onPhaseTrace: (phase) {
+        unawaited(StudioCrashTrace.writePhase('NATIVE: $phase'));
+      },
       onModelLoaded: () {
+        unawaited(StudioCrashTrace.markClean());
         if (!mounted) return;
         setState(() {
           _isModelLoading = false;
@@ -447,6 +461,7 @@ class _StableDiffusionAppState extends State<StableDiffusionApp> {
               return;
             }
 
+            unawaited(StudioCrashTrace.markClean());
             _stopElapsedTimer();
             setState(() {
               _isModelLoading = false;
@@ -461,12 +476,21 @@ class _StableDiffusionAppState extends State<StableDiffusionApp> {
           if (_generationLogs.length > 250) {
             _generationLogs.removeAt(0);
           }
-          if ((_generationLogs.length == 1 || _isModelLoading) && mounted) {
+          final now = DateTime.now();
+          if (mounted &&
+              (_generationLogs.length == 1 ||
+                  (_isModelLoading &&
+                      now.difference(_lastLogUiTick).inMilliseconds >= 400))) {
+            _lastLogUiTick = now;
             setState(() {});
           }
         }
       },
       onProgress: (p) {
+        if (p.step == 0 || p.step == 1 || p.step == p.totalSteps) {
+          unawaited(StudioCrashTrace.writePhase(
+              'PROGRESS step=${p.step}/${p.totalSteps} elapsed=${_genElapsedSec}s'));
+        }
         if (!mounted) return;
         setState(() {
           _progress = p.progress;
@@ -500,7 +524,12 @@ class _StableDiffusionAppState extends State<StableDiffusionApp> {
         await StudioPrefsStore.save(_prefs);
       } catch (_) {}
 
+      unawaited(StudioCrashTrace.markClean());
       _stopElapsedTimer();
+      if (_lowRamStageFree && _processor != null) {
+        await _processor!.disposeAsync();
+        _processor = null;
+      }
       if (mounted) {
         setState(() {
           _isGenerating = false;
@@ -569,6 +598,7 @@ class _StableDiffusionAppState extends State<StableDiffusionApp> {
   }
 
   Future<void> _cancelGeneration() async {
+    unawaited(StudioCrashTrace.markClean());
     _stopElapsedTimer();
     setState(() {
       _isGenerating = false;
@@ -621,9 +651,12 @@ class _StableDiffusionAppState extends State<StableDiffusionApp> {
             : _negativeController.text.trim());
     final effectiveCfg = _isDistilledModel ? 1.0 : _cfg;
 
+    unawaited(StudioCrashTrace.writePhase(
+        'TXT2IMG_START model=${(_activeModelPath ?? "").split('/').last} res=${_width}x$_height steps=$_steps cfg=$effectiveCfg threads=$_cpuThreads lowRam=$_lowRamStageFree hasLora=${_promptController.text.contains("<lora:")}'));
     _startElapsedTimer();
     setState(() {
       _isGenerating = true;
+      _lastCrashTrace = null;
       _progress = 0.0;
       _loadingError = '';
       _generationLogs = [];
@@ -653,12 +686,16 @@ class _StableDiffusionAppState extends State<StableDiffusionApp> {
   void _applyPortraitPreset(PortraitPreset preset) {
     setState(() {
       var nextPrompt = preset.prompt;
-      for (final lora in _loraNames) {
-        final shouldAttach =
-            (_isSdxlModel && lora.toLowerCase().contains('sdxl')) ||
-                (!_isSdxlModel && lora.toLowerCase().contains('sd15'));
-        if (shouldAttach && !StudioPresets.hasLoraTag(nextPrompt, lora)) {
-          nextPrompt = '$nextPrompt, <lora:$lora:0.65>';
+      final activeIsGguf =
+          (_activeModelPath ?? '').toLowerCase().endsWith('.gguf');
+      if (!(_isSdxlModel && activeIsGguf)) {
+        for (final lora in _loraNames) {
+          final shouldAttach =
+              (_isSdxlModel && lora.toLowerCase().contains('sdxl')) ||
+                  (!_isSdxlModel && lora.toLowerCase().contains('sd15'));
+          if (shouldAttach && !StudioPresets.hasLoraTag(nextPrompt, lora)) {
+            nextPrompt = '$nextPrompt, <lora:$lora:0.65>';
+          }
         }
       }
       _promptController.text = nextPrompt;
@@ -1193,8 +1230,56 @@ class _StableDiffusionAppState extends State<StableDiffusionApp> {
                             }
                           },
                         ),
+                      GlassPill(
+                        label:
+                            'Low-RAM Stage Free: ${_lowRamStageFree ? "ON" : "OFF"}',
+                        selected: _lowRamStageFree,
+                        accent: StudioColors.emeraldOk,
+                        onTap: () async {
+                          if (_isModelLoading || _isGenerating) return;
+                          setState(() => _lowRamStageFree = !_lowRamStageFree);
+                          if (_activeModelPath != null) {
+                            await _initializeModel(_activeModelPath!);
+                          }
+                        },
+                      ),
                     ],
                   ),
+                  if (_lastCrashTrace != null) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: StudioColors.roseError.withOpacity(0.14),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                            color: StudioColors.roseError.withOpacity(0.45)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.warning_amber_rounded,
+                              size: 16, color: StudioColors.roseError),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              'Last Crash Trace: $_lastCrashTrace',
+                              style: const TextStyle(
+                                  fontSize: 11, color: Colors.white),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () {
+                              StudioCrashTrace.markClean();
+                              setState(() => _lastCrashTrace = null);
+                            },
+                            child: const Text('Clear',
+                                style: TextStyle(fontSize: 11)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

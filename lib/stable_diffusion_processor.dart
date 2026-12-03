@@ -59,6 +59,18 @@ void _staticLogCallback(int level, Pointer<Utf8> text, Pointer<Void> data) {
     });
   }
 
+  if (lower.contains("apply_loras") ||
+      lower.contains("sampling using") ||
+      lower.contains("computing vae") ||
+      lower.contains("txt2img completed") ||
+      lower.contains("loading vae") ||
+      lower.contains("total params memory size")) {
+    _globalSendPort?.send({
+      'type': 'trace',
+      'phase': message.trim(),
+    });
+  }
+
   // Handle seed extraction for logs (if needed)
   if (message.contains("generating image")) {
     final seedMatch = RegExp(r'seed (\d+)').firstMatch(message);
@@ -136,6 +148,8 @@ class StableDiffusionProcessor {
   final double controlStrength;
   final bool isDiffusionModelType; // Added flag for model type
   final int nThreads;
+  final bool freeParamsImmediately;
+  final void Function(String phase)? onPhaseTrace;
 
   late Isolate _sdIsolate;
   late SendPort _sdSendPort;
@@ -190,6 +204,8 @@ class StableDiffusionProcessor {
     this.controlStrength = 0.9,
     required this.isDiffusionModelType, // Added parameter
     this.nThreads = 4,
+    this.freeParamsImmediately = false,
+    this.onPhaseTrace,
   }) {
     _initializeIsolate();
   }
@@ -282,12 +298,18 @@ class StableDiffusionProcessor {
             'controlNetPath': controlNetPath,
             'isDiffusionModelType': isDiffusionModelType, // Pass the flag
             'nThreads': nThreads,
+            'freeParamsImmediately': freeParamsImmediately,
           });
         } else if (message is Map) {
           switch (message['type']) {
             case 'modelLoaded':
               _uninitialized.complete();
               if (onModelLoaded != null) onModelLoaded!();
+              break;
+            case 'trace':
+              if (onPhaseTrace != null && message['phase'] != null) {
+                onPhaseTrace!(message['phase'].toString());
+              }
               break;
             case 'log':
               if (message.containsKey('seed')) {
@@ -468,7 +490,7 @@ class StableDiffusionProcessor {
                 stackedIdEmbedDirUtf8, // 11
                 false, // 12 vae_decode_only (Assuming false, make configurable if needed)
                 message['vaeTiling'], // 13
-                false, // 14 free_params_immediately
+                (message['freeParamsImmediately'] as bool?) ?? false, // 14 free_params_immediately
                 (message['nThreads'] as int?) ?? 4, // 15 n_threads
                 mapModelTypeToIndex(
                     SDType.values[message['modelType']]), // 16 wtype

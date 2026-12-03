@@ -381,3 +381,42 @@ class StudioPrefsStore {
     return file.path;
   }
 }
+
+
+class StudioCrashTrace {
+  static File? _cachedFile;
+
+  static Future<File> _traceFile() async {
+    if (_cachedFile != null) return _cachedFile!;
+    final dir = await getApplicationDocumentsDirectory();
+    _cachedFile = File('${dir.path}/last_crash_trace.txt');
+    return _cachedFile!;
+  }
+
+  static Future<String?> readPreviousCrash() async {
+    try {
+      final f = await _traceFile();
+      if (!await f.exists()) return null;
+      final txt = (await f.readAsString()).trim();
+      if (txt.isEmpty || txt.startsWith('CLEAN')) return null;
+      return txt;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> writePhase(String phase) async {
+    try {
+      final f = await _traceFile();
+      final ts = DateTime.now().toIso8601String();
+      await f.writeAsString('$ts | $phase', flush: true);
+    } catch (_) {}
+  }
+
+  static Future<void> markClean() async {
+    try {
+      final f = await _traceFile();
+      await f.writeAsString('CLEAN', flush: true);
+    } catch (_) {}
+  }
+}
