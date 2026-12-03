@@ -1,0 +1,65 @@
+name: Build Local Diffusion Studio APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Android SDK
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" --install "platforms;android-34" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.27.4'
+          channel: 'stable'
+          cache: true
+
+      - name: Flutter Pub Get & Build Release APK
+        run: |
+          flutter pub get
+          flutter build apk --release --target-platform android-arm64
+
+      - name: Stage and Verify Release APK
+        run: |
+          mkdir -p release-apk
+          APK=$(find build/app/outputs/flutter-apk -name "*release*.apk" | head -n 1)
+          test -n "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          cp "$APK" "release-apk/local-diffusion-studio-v1.0.${{ github.run_number }}.apk"
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: local-diffusion-studio-apk
+          path: release-apk/*.apk
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Local Diffusion Studio v1.0.${{ github.run_number }}
+          body: |
+            Local Diffusion Studio (Feather Glass Dark UI + 1-Tap HuggingFace Downloader + Honor X9c Tuned).
+            Signed with persistent v1+v2+v3 release key and arm64-v8a native libraries.
+          files: release-apk/*.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
